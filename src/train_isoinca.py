@@ -84,9 +84,13 @@ MAX_TRAIN_STEPS = 96            # Maximum number of growth steps per training it
 DATA_PATH = "./data/"
 
 # --- 4. Learning Rate Schedule ---
-WARMUP_STEPS = 2000
-BASE_LR = 1e-4
+WARMUP_STEPS = 1000
+BASE_LR = 1e-5  # Reduced from 1e-4 for SIREN stability
 MIN_LR = 1e-6
+SEED_RATE_INCREASE_THRESHOLD = 3000
+
+EVOLUTION_RATIO = 128  # Target Pool-to-Batch ratio
+# EVOLUTION_RATIO = 64  # Target Pool-to-Batch ratio increase exploitation
 
 # ==============================================================================
 # DISTRIBUTED DATA PARALLEL (DDP) INITIALIZATION
@@ -198,9 +202,6 @@ torch.cuda.empty_cache()
 # 3. Intelligent Allocation (Ratio-Based Derivation)
 free_vram = (total_vram - torch.cuda.memory_allocated(device)) * 0.85
 
-# EVOLUTION_RATIO = 128  # Target Pool-to-Batch ratio
-EVOLUTION_RATIO = 64  # Target Pool-to-Batch ratio increase exploitation
-
 # Calculate the VRAM cost of a single "Evolutionary Unit" (1 Batch Graph + 128 Pool States)
 unit_cost = graph_mem_per_sample + (EVOLUTION_RATIO * state_mem_per_sample)
 
@@ -291,8 +292,8 @@ with torch.no_grad():
 muon_params = [p for p in ca.module.parameters() if p.ndim == 2]
 adam_params = [p for p in ca.module.parameters() if p.ndim < 2]
 
-opt_muon = torch.optim.Muon(muon_params, lr=1e-4, momentum=0.95)
-opt_adam = torch.optim.AdamW(adam_params, lr=1e-4)
+opt_muon = torch.optim.Muon(muon_params, lr=BASE_LR, momentum=0.95)
+opt_adam = torch.optim.AdamW(adam_params, lr=BASE_LR)
 
 # Combine Schedulers for Warmup + Decay
 def get_sched(optimizer):
@@ -318,7 +319,7 @@ for i in pbar:
         batch_idx = np.random.choice(len(pool), BATCH_SIZE, replace=False)
         x = pool[batch_idx]
 
-        seed_rate = 1 if len(loss_log) < 4000 else 6
+        seed_rate = 1 if len(loss_log) < SEED_RATE_INCREASE_THRESHOLD else 6
         if i % seed_rate == 0:
             x[:1] = ca.module.seed(1, W)
             
