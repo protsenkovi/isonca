@@ -114,6 +114,21 @@ torch.set_default_device(device)
 # Helper flag so we only print logs/save files from the Master Node
 is_master = (global_rank == 0)
 
+
+# --- THE FIX: Unique Seeding per Worker ---
+import random
+
+# Create a unique seed for each process by adding its rank to a base seed
+base_seed = 42 
+unique_seed = base_seed + global_rank
+
+# Seed all random number generators
+random.seed(unique_seed)
+np.random.seed(unique_seed)
+torch.manual_seed(unique_seed)
+torch.cuda.manual_seed_all(unique_seed)
+
+
 # ==============================================================================
 # SCRIPT INITIALIZATION
 # ==============================================================================
