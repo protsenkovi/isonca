@@ -1,0 +1,10 @@
+# Ignore system trash folders
+.Trash-1000/
+
+# Ignore Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Ignore specific sensitive or configuration files
+.sesskey
+
+__pycache__
