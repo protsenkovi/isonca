@@ -232,7 +232,7 @@ function step() {
             int inCh = w1_size().x;
             int hCh = w1_size().y;
             
-            const float omega0 = 30.0; // Must match the Python side
+            //const float omega0 = 3.0; // Must match the Python side
 
             for (int h = 0; h < hCh; ++h) {
                 float val = b1(ivec2(0, h)).x; // Bias
@@ -241,7 +241,9 @@ function step() {
                 }
                 
                 // --- SIREN Activation ---
-                float activation = sin(omega0 * val);
+                //float activation = sin(omega0 * val);
+                // --- ReLU Activation ---
+                float activation = max(0.0, val);
                 
                 for (int i = 0; i < TEX_COUNT; ++i) {
                     stateUpdate[i] += activation * w2(ivec2(i, h));

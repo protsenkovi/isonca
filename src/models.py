@@ -28,35 +28,36 @@ def get_alive_mask(x):
     return perchannel_conv(mature, nhood_kernel[None, :]) > 0.5
 
 class CA(torch.nn.Module):
-    # def __init__(self, chn, hidden_n, scalar_chn):
-    #     super().__init__()
-    #     self.chn = chn
-    #     self.scalar_chn = scalar_chn
-    #     perc_n = perception(torch.zeros([1, chn, 8, 8])).shape[1]
-    #     print(f"Initializing CA -> perc_n: {perc_n}, hidden_n: {hidden_n}")
-
-    #     self.w1 = torch.nn.Linear(perc_n, hidden_n)
-    #     self.w2 = torch.nn.Linear(hidden_n, chn, bias=False)
-    #     self.w2.weight.data.zero_()
     def __init__(self, chn, hidden_n, scalar_chn):
         super().__init__()
         self.chn = chn
         self.scalar_chn = scalar_chn
         perc_n = perception(torch.zeros([1, chn, 8, 8])).shape[1]
-        
+        print(f"Initializing CA -> perc_n: {perc_n}, hidden_n: {hidden_n}")
+
         self.w1 = torch.nn.Linear(perc_n, hidden_n)
         self.w2 = torch.nn.Linear(hidden_n, chn, bias=False)
+        self.w2.weight.data.zero_()
         
-        # --- SIREN Initialization ---
-        # We use a frequency factor (omega) of 30.0 for the first layer
-        self.omega_0 = 30.0
-        with torch.no_grad():
-            # First layer initialization for Sine
-            self.w1.weight.uniform_(-1 / perc_n, 1 / perc_n)
-            self.w1.bias.uniform_(-1 / perc_n, 1 / perc_n)
+    # def __init__(self, chn, hidden_n, scalar_chn):
+    #     super().__init__()
+    #     self.chn = chn
+    #     self.scalar_chn = scalar_chn
+    #     perc_n = perception(torch.zeros([1, chn, 8, 8])).shape[1]
+        
+    #     self.w1 = torch.nn.Linear(perc_n, hidden_n)
+    #     self.w2 = torch.nn.Linear(hidden_n, chn, bias=False)
+        
+    #     # --- SIREN Initialization ---
+    #     # We use a frequency factor (omega) of 30.0 for the first layer
+    #     self.omega_0 = 3.0
+    #     with torch.no_grad():
+    #         # First layer initialization for Sine
+    #         self.w1.weight.uniform_(-1 / perc_n, 1 / perc_n)
+    #         self.w1.bias.uniform_(-1 / perc_n, 1 / perc_n)
             
-            # Keep second layer at zero to maintain the identity-residual start
-            self.w2.weight.data.zero_()
+    #         # Keep second layer at zero to maintain the identity-residual start
+    #         self.w2.weight.data.zero_()
     
     def forward(self, x, update_rate=0.5):
         alive = get_alive_mask(x)
@@ -65,7 +66,8 @@ class CA(torch.nn.Module):
         y = y.permute(0, 2, 3, 1)
         
         # Apply Sine with omega scaling
-        y = torch.sin(self.omega_0 * self.w1(y)) 
+        # y = torch.sin(self.omega_0 * self.w1(y)) 
+        y = torch.relu(self.w1(y))
         y = self.w2(y)
         
         y = y.permute(0, 3, 1, 2)

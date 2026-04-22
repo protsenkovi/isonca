@@ -79,13 +79,13 @@ HIDDEN_N = 256                  # Number of neurons in the cell's internal MLP (
 TRAIN_STEPS = 128000            # Total number of training loop iterations.         
 # Temporal Stability Range
 MIN_TRAIN_STEPS = 32            # Minimum number of growth steps per training iteration
-MAX_TRAIN_STEPS = 96            # Maximum number of growth steps per training iteration
+MAX_TRAIN_STEPS = 64            # Maximum number of growth steps per training iteration
 
 DATA_PATH = "./data/"
 
 # --- 4. Learning Rate Schedule ---
 WARMUP_STEPS = 1000
-BASE_LR = 1e-5  # Reduced from 1e-4 for SIREN stability
+BASE_LR = 1e-4  # Reduced from 1e-4 tp 1e-5 for SIREN stability
 MIN_LR = 1e-6
 SEED_RATE_INCREASE_THRESHOLD = 3000
 
