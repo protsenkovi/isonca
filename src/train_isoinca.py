@@ -148,7 +148,7 @@ xy_grid, xy2hex = None, None
 
 # Load Data
 target_img, target_edge = imread_edge(f"{DATA_PATH}{TARGET_P}.jpg", IMAGE_SIZE * 2)
-p = IMAGE_SIZE // 4 
+p = IMAGE_SIZE // 2 
 target = F.pad(torch.tensor(target_img).permute(2, 0, 1), [p, p, p, p, 0, 0])
 target_edge = F.pad(torch.tensor(target_edge), [p, p, p, p])
 
