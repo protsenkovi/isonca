@@ -1,4 +1,3 @@
-```markdown
 # IsoNCA Training
 
 Project for distributed training Isotropic Neural Cellular Automata (NCA). Features a PyTorch cluster orchestrator and a FastHTML/SwissGL real-time monitoring dashboard with interactive WebGL inference.
