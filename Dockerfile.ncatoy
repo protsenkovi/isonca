@@ -1,0 +1,25 @@
+# Dockerfile.ncatoy
+FROM python:3.11-slim
+
+# Create a non-root user for security
+RUN useradd -m -u 1000 user
+
+WORKDIR /app
+
+# FastHTML is the only requirement for the dashboard
+RUN pip install --no-cache-dir python-fasthtml
+
+# Copy the application script and required JavaScript libraries
+COPY src/ncatoy.py /app/ncatoy.py
+COPY src/swissgl.js /app/swissgl.js
+COPY src/nca.js /app/nca.js
+
+# Grant the user ownership of the entire /app directory so FastHTML can write .sesskey
+RUN chown -R user:user /app
+
+USER user
+EXPOSE 5002
+
+# Expect the mounted directory as the first argument
+ENTRYPOINT ["python", "/app/ncatoy.py"]
+CMD ["/wd/outputs"]

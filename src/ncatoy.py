@@ -28,7 +28,7 @@ if not SWISSGL_CODE:
     except Exception as e:
         SWISSGL_CODE = f"console.error('SwissGL Load Error: {e}');"
 
-app, rt = fast_app()
+app, rt = fast_app(secret_key="ncatoy_ephemeral_key")
 
 def get_model_folders():
     folders = []
@@ -329,15 +329,13 @@ def get_model_sandbox(folder: str):
         style="display: flex; gap: 1rem; margin-top: 1rem;"
     )
     
-    # Instantiate with a 4x bigger grid (1024x1024) and zoomed out view scale
     init_script = Script(NotStr(f"""
         const {container_id}_inst = new NCAViewer('{container_id}', '/models/{folder}/model.json', {{
-            GRID_SIZE: [1024, 1024],
-            VIEW_SCALE: 256, 
-            SEED_RADIUS: 120,
-            ERASER_SCALE: 4.0
+            GRID_SIZE: [256, 256],
+            VIEW_SCALE: 128, 
+            SEED_RADIUS: 60,
+            ERASER_SCALE: 2.0
         }});
-        // Auto-start the detailed view
         {container_id}_inst.toggle();
     """))
     
@@ -348,10 +346,9 @@ def get_model_sandbox(folder: str):
             Script(NotStr(TOY_JS)),
             
             H2(f"Interactive Sandbox: {folder}", style="padding: 0; margin-top: 1.5rem;"),
-            P("Grid Size: 1024x1024. Click and hold to plant a seed. Hold longer to erase.", style="color: #666;"),
+            P("Grid Size: 256x256. Click and hold to plant a seed. Hold longer to erase.", style="color: #666;"),
             
             Div(
-                # Massive canvas for playground area
                 Canvas(style="width: 100%; height: 75vh; max-height: 1000px; background: #fff; cursor: crosshair; border-radius: 8px; border: 1px solid #333; display: block; box-shadow: 0 10px 30px rgba(0,0,0,0.1);"),
                 controls,
                 init_script,
