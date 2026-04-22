@@ -1,3 +1,4 @@
+```markdown
 # IsoNCA Training
 
 Project for distributed training Isotropic Neural Cellular Automata (NCA). Features a PyTorch cluster orchestrator and a FastHTML/SwissGL real-time monitoring dashboard with interactive WebGL inference.
@@ -35,12 +36,24 @@ python src/launch_cluster.py
 ```
 
 ### 4. Real-time Monitoring
-Run the dashboard on your local machine or head node to track loss and interact with the model.
+Run the dashboard on your local machine or head node to track loss and interact with the currently training model.
 
 ```bash
 python src/monitoring.py
 ```
 Access the UI at `http://localhost:5001`.
+
+### 5. Interactive Model Gallery & Sandbox
+Run the standalone model viewer to explore previously trained models from the output directory.
+
+```bash
+# Scans the default outputs/ directory
+python src/ncatoy.py 
+
+# Or specify a custom target directory
+python src/ncatoy.py path/to/custom/outputs
+```
+Access the UI at `http://localhost:5002`.
 
 ---
 
@@ -57,6 +70,12 @@ Access the UI at `http://localhost:5001`.
 * **Precision:** Uses `rgba32f` WebGL textures to maintain 32-bit floating point parity with PyTorch, preventing numerical divergence during inference.
 * **Interactivity:** Real-time seeding and erasing of the NCA organism directly on the skewed hexagonal grid.
 
+### Model Explorer (`ncatoy.py`)
+* **Dynamic Routing:** Automatically parses directory trees to serve `model.json` payloads via parameterized FastHTML routes.
+* **Concurrent Rendering:** Manages multiple WebGL contexts within a single `requestAnimationFrame` loop to prevent browser CPU/GPU starvation.
+* **Scalable Contexts:** Provides a 256x256 multi-card gallery view and routes to an isolated 1024x1024 high-resolution sandbox for detailed interactions.
+* **Modular State Isolation:** Encapsulates shader states and network weights into class instances to prevent uniform collisions between distinct models.
+
 ---
 
 ## Technical Specifications
@@ -65,3 +84,4 @@ Access the UI at `http://localhost:5001`.
 * **Model:** 2-layer MLP (1x1 convolutions).
 * **Stochasticity:** 50% cell update probability per step.
 * **Phase Channels:** Supports auxiliary internal channels updated via `mod 2π`.
+```
