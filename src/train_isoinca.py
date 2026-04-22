@@ -43,6 +43,7 @@ from tqdm import tqdm
 import datetime
 import time
 import json
+import random
 
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
@@ -61,7 +62,8 @@ from models import CA, InvariantLoss, make_circle_masks
 
 # --- 1. Target & Environment ---
 TARGET_P = "univ_logo"          # Name of the target image file (without .jpg).
-IMAGE_SIZE = 64                 # Resolution of the core target. The actual grid will be padded.
+IMAGE_SIZE = 128                 # Resolution of the core target. The actual grid will be padded.
+PADDING_SIZE = IMAGE_SIZE // 4
 MODEL_TYPE = "lap6"             # Grid topology ('lap6' = Isotropic Hexagonal, 'laplacian' = Square).
 MIRROR_SYMMETRY = True          # If True, the loss function enforces bilateral symmetry.
 DEFAULT_UPDATE_RATE = 0.5       # Asynchronous update probability (50% chance a cell updates per step).
@@ -116,7 +118,6 @@ is_master = (global_rank == 0)
 
 
 # --- THE FIX: Unique Seeding per Worker ---
-import random
 
 # Create a unique seed for each process by adding its rank to a base seed
 base_seed = 42 
@@ -147,10 +148,10 @@ hex_grid = (MODEL_TYPE == 'lap6')
 xy_grid, xy2hex = None, None
 
 # Load Data
-target_img, target_edge = imread_edge(f"{DATA_PATH}{TARGET_P}.jpg", IMAGE_SIZE * 2)
-p = IMAGE_SIZE // 2 
-target = F.pad(torch.tensor(target_img).permute(2, 0, 1), [p, p, p, p, 0, 0])
-target_edge = F.pad(torch.tensor(target_edge), [p, p, p, p])
+target_img, target_edge = imread_edge(f"{DATA_PATH}{TARGET_P}.jpg", IMAGE_SIZE)
+
+target = F.pad(torch.tensor(target_img).permute(2, 0, 1), [PADDING_SIZE, PADDING_SIZE, PADDING_SIZE, PADDING_SIZE, 0, 0])
+target_edge = F.pad(torch.tensor(target_edge), [PADDING_SIZE, PADDING_SIZE, PADDING_SIZE, PADDING_SIZE])
 
 W = target.shape[1]
 Hp, Wp = target.shape[1], target.shape[2]
