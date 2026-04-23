@@ -101,8 +101,9 @@ def make_circle_masks(n, h, w):
     mask = (x * x + y * y < 1.0).astype(np.float32)
     return mask
 
+
 class InvariantLoss:
-    def __init__(self, target, target_size, mirror=False, hex_grid=False, xy2hex=None):
+    def __init__(self, target, target_size, mirror=False, hex_grid=False, xy2hex=None, skip_target_resize=False):
         self.mirror = mirror
         self.channel_n = target.shape[0]
         self.target_size = target_size
@@ -113,11 +114,12 @@ class InvariantLoss:
         
         if hex_grid and xy2hex is not None:
             self.polar_xy = (self.polar_xy @ xy2hex + 1.0) % 2.0 - 1.0
-            
+
         target = target[None, :]
-        target = torchvision.transforms.functional.resize(
-            target, (2 * (target_size + target_size // 2), 2 * (target_size + target_size // 2))
-        )
+        if not skip_target_resize:
+            target = torchvision.transforms.functional.resize(
+                target, (2 * (target_size + target_size // 2), 2 * (target_size + target_size // 2))
+            )
         target = sharpen_filter(target)
         
         self.polar_target = F.grid_sample(target, self.polar_xy, align_corners=False)

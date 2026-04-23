@@ -44,6 +44,7 @@ import datetime
 import time
 import json
 import random
+from pathlib import Path
 
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
@@ -61,9 +62,9 @@ from models import CA, InvariantLoss, make_circle_masks
 # ==============================================================================
 
 # --- 1. Target & Environment ---
-TARGET_P = "univ_logo"          # Name of the target image file (without .jpg).
-IMAGE_SIZE = 128                 # Resolution of the core target. The actual grid will be padded.
-PADDING_SIZE = IMAGE_SIZE // 4
+TARGET_P = "avatar.png"          # Name of the target image file (without .jpg).
+IMAGE_SIZE = 64                 # Resolution of the core target. The actual grid will be padded.
+PADDING_SIZE = IMAGE_SIZE // 4  # why it is not enough?
 MODEL_TYPE = "lap6"             # Grid topology ('lap6' = Isotropic Hexagonal, 'laplacian' = Square).
 MIRROR_SYMMETRY = True          # If True, the loss function enforces bilateral symmetry.
 DEFAULT_UPDATE_RATE = 0.5       # Asynchronous update probability (50% chance a cell updates per step).
@@ -133,11 +134,12 @@ torch.cuda.manual_seed_all(unique_seed)
 # ==============================================================================
 # SCRIPT INITIALIZATION
 # ==============================================================================
+TARGET_NAME = Path(TARGET_P).stem
 
 # Only Master node handles directories
 if is_master:
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    OUT_DIR = f"outputs/{timestamp}_{TARGET_P}"
+    OUT_DIR = f"outputs/{timestamp}_{TARGET_NAME}"
     os.makedirs(OUT_DIR, exist_ok=True)
     print(f"--- All logs and checkpoints will be saved to: {OUT_DIR}/ ---")
 else:
@@ -148,7 +150,19 @@ hex_grid = (MODEL_TYPE == 'lap6')
 xy_grid, xy2hex = None, None
 
 # Load Data
-target_img, target_edge = imread_edge(f"{DATA_PATH}{TARGET_P}.jpg", IMAGE_SIZE)
+
+HIGH_RES_SIZE = int(2 * (IMAGE_SIZE + IMAGE_SIZE // 2))
+
+# Load low-res for any standard visual comparisons (if needed)
+target_img, target_edge = imread_edge(f"{DATA_PATH}{TARGET_P}", IMAGE_SIZE)
+# Load high-res strictly for the InvariantLoss
+target_img_high, target_edge_high = imread_edge(f"{DATA_PATH}{TARGET_P}", HIGH_RES_SIZE)
+
+# Pad the high-res target
+high_pad = HIGH_RES_SIZE // 4
+target_high = F.pad(torch.tensor(target_img_high).permute(2, 0, 1), [high_pad, high_pad, high_pad, high_pad, 0, 0])
+
+# target_img, target_edge = imread_edge(f"{DATA_PATH}{TARGET_P}", IMAGE_SIZE)
 
 target = F.pad(torch.tensor(target_img).permute(2, 0, 1), [PADDING_SIZE, PADDING_SIZE, PADDING_SIZE, PADDING_SIZE, 0, 0])
 target_edge = F.pad(torch.tensor(target_edge), [PADDING_SIZE, PADDING_SIZE, PADDING_SIZE, PADDING_SIZE])
@@ -163,10 +177,10 @@ aux_target_l = []
 if len(aux_target_l) > 0:
     aux_target = torch.stack(aux_target_l) * target[3:4]
     target = torch.cat([target, aux_target])
-    model_suffix = f"{MODEL_TYPE}_{TARGET_P}_PE{len(aux_target_l)}"
+    model_suffix = f"{MODEL_TYPE}_{TARGET_NAME}_PE{len(aux_target_l)}"
 else:
     aux_target = None
-    model_suffix = f"{MODEL_TYPE}_{TARGET_P}_noaux"
+    model_suffix = f"{MODEL_TYPE}_{TARGET_NAME}_noaux"
 
 if is_master:
     print(f"Model Profile: {model_suffix} | Target Shape: {target.shape}")
@@ -182,7 +196,7 @@ if hex_grid:
     xy_grid = (xy_grid @ xy2hex + 1.0) % 2.0 - 1.0
 
 # Initialize Loss Functions
-target_loss_f = InvariantLoss(target[:4], target_size=IMAGE_SIZE, mirror=MIRROR_SYMMETRY, hex_grid=hex_grid, xy2hex=xy2hex)
+target_loss_f = InvariantLoss(target_high[:4], target_size=IMAGE_SIZE, mirror=MIRROR_SYMMETRY, hex_grid=hex_grid, xy2hex=xy2hex, skip_target_resize=True)
 aux_target_loss_f = InvariantLoss(aux_target, target_size=IMAGE_SIZE, mirror=MIRROR_SYMMETRY, hex_grid=hex_grid, xy2hex=xy2hex) if aux_target is not None else None
 
 # ==============================================================================
@@ -195,16 +209,38 @@ torch.cuda.empty_cache()
 base_mem = torch.cuda.memory_allocated(device)
 total_vram = torch.cuda.get_device_properties(device).total_memory
 
-# 1. Perform a Dry Run
+# 1. Perform a Realistic Dry Run
 dummy_ca = CA(chn=TOTAL_CHANNELS, hidden_n=HIDDEN_N, scalar_chn=SCALAR_CHN).to(device)
 dummy_x = dummy_ca.seed(1, W).to(device)
 
 torch.cuda.reset_peak_memory_stats(device)
 
-for _ in range(MAX_TRAIN_STEPS):
+dummy_diff_loss = 0.0
+dummy_overflow_loss = 0.0
+dummy_target_loss = 0.0
+
+# Account for the heaviest possible random step_n
+for k in range(MAX_TRAIN_STEPS):
+    px = dummy_x
     dummy_x = dummy_ca(dummy_x)
     
-dummy_loss = dummy_x.mean()
+    # Replicate intermediate graph accumulation
+    dummy_diff_loss = dummy_diff_loss + (dummy_x - px).abs().mean()
+    dummy_overflow_loss = dummy_overflow_loss + (dummy_x - dummy_x.clamp(-2.0, 2.0))[:, :SCALAR_CHN].square().sum()
+    
+    if k == 0:
+        dummy_target_loss = dummy_target_loss + target_loss_f(dummy_x[:, :4])
+
+dummy_target_loss = dummy_target_loss + target_loss_f(dummy_x[:, :4])
+dummy_diff_loss = dummy_diff_loss * 10.0
+
+if aux_target is not None:
+    aux_chn = aux_target.shape[0]
+    dummy_aux_loss = aux_target_loss_f(dummy_x[:, 4:4 + aux_chn]) * 1e-1
+    dummy_loss = dummy_target_loss + dummy_overflow_loss + dummy_diff_loss + dummy_aux_loss
+else:
+    dummy_loss = dummy_target_loss + dummy_overflow_loss + dummy_diff_loss
+
 dummy_loss.backward()
 
 # 2. Calculate Exact Costs
@@ -216,7 +252,7 @@ del dummy_ca, dummy_x, dummy_loss
 torch.cuda.empty_cache()
 
 # 3. Intelligent Allocation (Ratio-Based Derivation)
-free_vram = (total_vram - torch.cuda.memory_allocated(device)) * 0.85
+free_vram = (total_vram - torch.cuda.memory_allocated(device)) * 0.75
 
 # Calculate the VRAM cost of a single "Evolutionary Unit" (1 Batch Graph + 128 Pool States)
 unit_cost = graph_mem_per_sample + (EVOLUTION_RATIO * state_mem_per_sample)
@@ -244,7 +280,7 @@ if is_master:
 if is_master:
     config_dict = {
         "environment": {
-            "target_image": TARGET_P,
+            "target_image": TARGET_NAME,
             "base_image_size": IMAGE_SIZE,
             "model_type": MODEL_TYPE,
             "mirror_symmetry": MIRROR_SYMMETRY,
@@ -280,11 +316,14 @@ if is_master:
         }
     }
 
-    config_path = f"{OUT_DIR}/{MODEL_TYPE}_{TARGET_P}_PE{PE_FREQUENCIES*4}_config.yaml"
+    config_path = f"{OUT_DIR}/{MODEL_TYPE}_{TARGET_NAME}_PE{PE_FREQUENCIES*4}_config.yaml"
     with open(config_path, "w") as f:
         yaml.dump(config_dict, f, default_flow_style=False, sort_keys=False)
 
     print(f"--- Configuration saved to: {config_path} ---\n")
+
+    target_padded_visual = target[:4].permute(1, 2, 0).cpu().numpy()
+    imwrite(f"{OUT_DIR}/target_small_padded.png", target_padded_visual)
 
 
 # ==============================================================================

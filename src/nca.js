@@ -7,7 +7,6 @@ const CONFIG = {
     POLL_INTERVAL_MS: 5000,      // How often to check for updated weights
     LASER_DELAY_MS: 200,         // Hold duration before seed turns to eraser
     VIEW_SCALE: 64,              // Rendering scale / zoom factor
-    SEED_RADIUS: 36,              // Radius of the mouse interaction
     ERASER_SCALE: 2.0
 };
 
@@ -299,9 +298,10 @@ function plantSeed() {
 
     swissGL({aspect: getAspect(), mousePos, Inc: inc, FP:`
         ${passThrough}
-        vec2 r = abs(gridToHexWorld(I, ViewSize) - ndcToWorld(mousePos * float(${CONFIG.SEED_RADIUS})));
+        vec2 center = ndcToWorld(mousePos);
+        vec2 r = abs(gridToHexWorld(I, ViewSize) - center);
         if (max(r.x, dot(r, vec2(0.5, 0.866))) < 0.5) {
-            ${seedWrites}                
+            ${seedWrites}
         }
     `}, caState);
 }

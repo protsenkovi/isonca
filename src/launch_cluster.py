@@ -141,9 +141,15 @@ def launch_worker(worker, rank):
     docker_cmd = (
         f"docker run -d --name {WORKER_CONTAINER_NAME} "
         f"--gpus all --network host -v {REMOTE_WD}:/wd "
+        f"--add-host {worker}:127.0.0.1 "
+        f"--add-host {MASTER_HOSTNAME}:{MASTER_IP} "
         f"--env NCCL_IB_DISABLE=1 "
         f"--env NCCL_SOCKET_IFNAME={MASTER_IFACE} "
         f"--env NCCL_IPV6=0 "
+        f"--env GLOO_SOCKET_IFNAME={MASTER_IFACE} " # Add this
+        f"--env TP_SOCKET_IFNAME={MASTER_IFACE} "   # Add this
+        f"--env NCCL_DEBUG=INFO "
+        f"--env TORCH_CPP_LOG_LEVEL=INFO "
         f"{WORKER_IMAGE_NAME} "
         f"torchrun --nproc_per_node=1 --nnodes={WORLD_SIZE} "
         f"--node_rank={rank} --master_addr={MASTER_IP} --master_port={MASTER_PORT} "
@@ -166,6 +172,10 @@ def cleanup_workers():
     print("\n🛑 Catching Ctrl+C! Cleaning up remote containers...")
     for worker in WORKER_NODES:
         run_cmd(f"docker rm -f {WORKER_CONTAINER_NAME} > /dev/null 2>&1", node=worker)
+    print("🛑 Killing local Master process...")
+    # Aggressively kill the local torchrun/python processes spawned by the master
+    os.system("pkill -f 'torchrun'")
+    os.system("pkill -f 'src/train_isoinca.py'")
     sys.exit(0)
 
 # ==========================================
